@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Untitled Project</title>
+  <style></style>
+</head>
+<body>
+  <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rental Properties App - IndexedDB</title>
+<style>
+* {box-sizing:border-box;margin:0;padding:0;font-family:Arial,sans-serif;}
+body {background:#f0f0f0;}
+.hero {background-image:url('https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&w=1950&q=80');height:50vh;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;text-align:center;color:white;position:relative;}
+.hero .overlay {background-color: rgba(0,0,0,0.5);padding:2rem;}
+.properties {padding:2rem;background:#f8f8f8;}
+.properties h2 {text-align:center;margin-bottom:1.5rem;}
+.property-list {display:flex;flex-wrap:wrap;gap:1rem;justify-content:center;}
+.property-card {background:white;border-radius:10px;overflow:hidden;width:300px;box-shadow:0 4px 10px rgba(0,0,0,0.1);transition:transform 0.2s;}
+.property-card:hover {transform:translateY(-5px);}
+.carousel {position:relative;width:100%;height:200px;overflow:hidden;}
+.carousel img {width:100%;height:200px;object-fit:cover;display:none;}
+.carousel img.active {display:block;}
+.property-card .info {padding:1rem;}
+.property-card .info h3 {margin-bottom:0.5rem;}
+.property-card .info p {margin-bottom:1rem;}
+.property-card .info button {background-color:#25D366;color:white;border:none;padding:0.5rem 1rem;border-radius:5px;cursor:pointer;}
+.property-card .info button:hover {background-color:#128C7E;}
+.admin-panel {padding:2rem;background:#222;color:white;text-align:center;}
+.admin-panel input {padding:0.5rem;margin:0.5rem;border-radius:5px;border:none;}
+.admin-panel button {padding:0.5rem 1rem;border:none;border-radius:5px;background:#ff9800;color:white;cursor:pointer;}
+.admin-panel button:hover {background:#e68900;}
+@media(max-width:768px){.property-list{flex-direction:column;align-items:center;}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="overlay">
+    <h1>Rental Properties</h1>
+    <p>Find your dream property today</p>
+  </div>
+</header>
+
+<section class="properties">
+  <h2>Properties Available</h2>
+  <div id="property-list" class="property-list"></div>
+</section>
+
+<section class="admin-panel">
+  <h2>Admin Panel</h2>
+  <p>Use your pass key to manage properties:</p>
+  <input type="password" id="admin-pass" placeholder="Enter pass key">
+  <button onclick="verifyPass()">Access</button>
+  <div id="admin-actions" style="display:none;">
+    <input type="text" id="prop-name" placeholder="Property Name">
+    <input type="text" id="prop-location" placeholder="Location">
+    <input type="file" id="prop-image-file" accept="image/*" multiple>
+    <button onclick="addProperty()">Add Property</button>
+  </div>
+</section>
+
+<script>
+let adminAccess = false;
+let db;
+
+// ===== IndexedDB Setup =====
+const request = indexedDB.open('rentalDB', 1);
+request.onerror = () => alert('IndexedDB error');
+request.onupgradeneeded = function(e){
+    db = e.target.result;
+    const store = db.createObjectStore('properties', {keyPath:'id', autoIncrement:true});
+};
+request.onsuccess = function(e){
+    db = e.target.result;
+    loadProperties();
+};
+
+// ===== Load properties from IndexedDB =====
+function loadProperties(){
+    const transaction = db.transaction(['properties'], 'readonly');
+    const store = transaction.objectStore('properties');
+    const requestAll = store.getAll();
+    requestAll.onsuccess = function(e){
+        renderProperties(e.target.result);
+    };
+}
+
+// ===== Save property to IndexedDB =====
+function saveProperty(property){
+    const transaction = db.transaction(['properties'], 'readwrite');
+    const store = transaction.objectStore('properties');
+    store.add(property);
+    transaction.oncomplete = loadProperties;
+}
+
+// ===== Remove property from IndexedDB =====
+function deleteProperty(id){
+    const transaction = db.transaction(['properties'], 'readwrite');
+    const store = transaction.objectStore('properties');
+    store.delete(id);
+    transaction.oncomplete = loadProperties;
+}
+
+// ===== Render properties =====
+function renderProperties(props){
+    const list = document.getElementById('property-list');
+    list.innerHTML = '';
+    props.forEach((prop)=>{
+        const card = document.createElement('div');
+        card.className = 'property-card';
+
+        // Carousel for multiple images
+        let carouselHTML = `<div class="carousel">`;
+        prop.images.forEach((img,i)=>{
+            carouselHTML += `<img src="${img}" class="${i===0?'active':''}">`;
+        });
+        carouselHTML += `</div>`;
+
+        card.innerHTML = `
+            ${carouselHTML}
+            <div class="info">
+                <h3>${prop.name}</h3>
+                <p>${prop.location}</p>
+                <button onclick="enquire('${prop.name}','${prop.location}')">Enquire</button>
+                ${adminAccess ? `<button onclick="removeProperty(${prop.id})" style="background:red;margin-left:5px;">Remove</button>` : ''}
+            </div>
+        `;
+        list.appendChild(card);
+
+        // Carousel rotation
+        const images = card.querySelectorAll('.carousel img');
+        if(images.length>1){
+            let current=0;
+            setInterval(()=>{
+                images[current].classList.remove('active');
+                current = (current +1)%images.length;
+                images[current].classList.add('active');
+            },3000);
+        }
+    });
+}
+
+// ===== Enquiry button =====
+function enquire(name, location){
+    const msg = `I am interested in the property: ${name}, located at: ${location}`;
+    window.open(`https://wa.me/264816234862?text=${encodeURIComponent(msg)}`, '_blank');
+}
+
+// ===== Admin functions =====
+function verifyPass(){
+    const pass = document.getElementById('admin-pass').value;
+    if(pass==="0816234863@Gmail"){
+        adminAccess = true;
+        document.getElementById('admin-actions').style.display="block";
+        alert('Admin access granted!');
+        loadProperties();
+    } else {
+        alert('Incorrect pass key!');
+    }
+}
+
+function addProperty(){
+    const name = document.getElementById('prop-name').value.trim();
+    const location = document.getElementById('prop-location').value.trim();
+    const fileInput = document.getElementById('prop-image-file');
+    const files = fileInput.files;
+
+    if(!name || !location || files.length===0){
+        alert('Please fill all fields and select at least one image!');
+        return;
+    }
+
+    const images = [];
+    let loaded = 0;
+
+    for(let i=0;i<files.length;i++){
+        const reader = new FileReader();
+        reader.onload = function(e){
+            images.push(e.target.result);
+            loaded++;
+            if(loaded===files.length){
+                const property = {name, location, images};
+                saveProperty(property);
+                document.getElementById('prop-name').value='';
+                document.getElementById('prop-location').value='';
+                fileInput.value='';
+            }
+        };
+        reader.readAsDataURL(files[i]);
+    }
+}
+
+function removeProperty(id){
+    if(confirm('Are you sure you want to remove this property?')){
+        deleteProperty(id);
+    }
+}
+</script>
+</body>
+</html>
+  <script></script>
+</body>
+</html>
